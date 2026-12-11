@@ -15,6 +15,7 @@
 #include "StudioDaemon.h"
 #include "StudioDock.h"
 #include "StudioQuickAsk.h"
+#include "StudioBlueprintReview.h"
 #include "StudioWindow.h"
 #include "Styling/AppStyle.h"
 #include "ToolMenus.h"
@@ -36,6 +37,8 @@ public:
 		FStudioDock::Startup();
 		// Ask Studio: the hotkey, Ctrl+Alt+right-click and "Chat about this" on actors and assets.
 		FStudioQuickAsk::Startup();
+		// Review with Studio: the Blueprint Diff window's bar and the Content Browser entry.
+		FStudioBlueprintReview::Startup();
 
 		UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FStudioModule::RegisterMenus));
 
@@ -59,6 +62,7 @@ public:
 			IConsoleManager::Get().UnregisterConsoleObject(OpenCommand);
 			OpenCommand = nullptr;
 		}
+		FStudioBlueprintReview::Shutdown();
 		FStudioQuickAsk::Shutdown();
 		FStudioDocs::Unregister();
 		FStudioDock::Shutdown();
