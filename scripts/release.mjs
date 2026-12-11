@@ -7,16 +7,20 @@
  * Writes release/UE_MCP_Studio-<version>-UE<engine>-Win64.zip for each engine, plus
  * release/plugin.json, the manifest Studio's updater reads. The version is the .uplugin's VersionName.
  *
- * When nothing under the plugin's Source changed since the last published release, and the
- * descriptor changed only in Version and VersionName, each zip is that release's zip with this
- * tree's Resources and Content, this version in its descriptor, and its Binaries untouched.
- * Otherwise, or with --rebuild, RunUAT BuildPlugin compiles each engine, failing on any
- * compiler warning in the plugin's own sources. UBT runs with -NoMutex beside other builds.
+ * When nothing under the plugin's Source changed since the last published release, the
+ * descriptor changed only in Version and VersionName, and that release's zip was built on the
+ * engine build installed here, each zip is that release's zip with this tree's Resources and
+ * Content, this version in its descriptor, and its Binaries untouched. Otherwise, or with
+ * --rebuild, RunUAT BuildPlugin compiles each engine, failing on any compiler warning in the
+ * plugin's own sources. UBT runs with -NoMutex beside other builds.
+ *
+ * plugin.json records the engine BuildId each zip was built on.
  *
  * --publish   creates release v<version> on db-lyon/ue-mcp-studio-plugin. A stable version is
  *             marked latest, so .../releases/latest/download/plugin.json resolves to it; a
  *             prerelease is published beside it for testers and never becomes latest.
- *             It refuses unless every engine's zip is attached and plugin.json points at this release.
+ *             It refuses unless every engine's zip is attached, plugin.json points at this
+ *             release, and no zip was built on an engine build older than MIN_BUILD_ID allows.
  */
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
@@ -31,6 +35,10 @@ const REPO = "db-lyon/ue-mcp-studio-plugin";
 const UPLUGIN = path.join(ROOT, "StudioHost", "Plugins", "UE_MCP_Studio", "UE_MCP_Studio.uplugin");
 const PLUGIN_DIR = path.dirname(UPLUGIN);
 const PLUGIN_REL = "StudioHost/Plugins/UE_MCP_Studio";
+// The oldest engine build a zip may be built on, per engine. A zip from an earlier build (a
+// preview) installs beside the release engine but asks to rebuild on every launch.
+// 5.9: 61469031 is the 5.9.0 release; Preview 2 was 60738873.
+const MIN_BUILD_ID = { "5.9": 61469031 };
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
@@ -67,7 +75,7 @@ for (const engine of engines) {
   const engineRoot = path.join("C:/Program Files/Epic Games", `UE_${engine}`);
   const uat = path.join(engineRoot, "Engine", "Build", "BatchFiles", "RunUAT.bat");
   const name = `UE_MCP_Studio-${version}-UE${engine}-Win64.zip`;
-  const reason = sourceChange ?? (prev.manifest.files?.[engine] ? null : `${prev.tag} has no zip for UE ${engine}`);
+  const reason = sourceChange ?? (prev.manifest.files?.[engine] ? staleBuild(prev, engine, engineRoot) : `${prev.tag} has no zip for UE ${engine}`);
   if (reason) {
     console.log(`UE ${engine}: compiling (${reason})`);
     if (!fs.existsSync(uat)) throw new Error(`no UE ${engine} at ${engineRoot}: every release builds every engine`);
@@ -89,7 +97,7 @@ for (const engine of engines) {
 
 const manifest = {
   version,
-  files: Object.fromEntries(zips.map(({ engine, name }) => [engine, { url: `https://github.com/${REPO}/releases/download/${tag}/${name}`, sha256: sha256(path.join(OUT, name)) }])),
+  files: Object.fromEntries(zips.map(({ engine, name }) => [engine, { url: `https://github.com/${REPO}/releases/download/${tag}/${name}`, sha256: sha256(path.join(OUT, name)), buildId: zipBuildId(path.join(OUT, name)) }])),
 };
 fs.writeFileSync(path.join(OUT, "plugin.json"), JSON.stringify(manifest, null, 2) + "\n");
 console.log(`\nplugin.json: ${version} for UE ${Object.keys(manifest.files).join(", ")}`);
@@ -100,6 +108,9 @@ if (has("--publish")) {
     const z = zips.find((x) => x.engine === engine);
     if (!z || !fs.existsSync(path.join(OUT, z.name))) throw new Error(`refusing to publish ${tag}: no zip for UE ${engine}`);
     if (!manifest.files[engine]?.url.includes(`/download/${tag}/`)) throw new Error(`refusing to publish ${tag}: plugin.json's UE ${engine} entry is not on this release`);
+    const floor = MIN_BUILD_ID[engine];
+    const built = Number(manifest.files[engine].buildId);
+    if (floor && !(built >= floor)) throw new Error(`refusing to publish ${tag}: ${z.name} was built on engine BuildId ${manifest.files[engine].buildId}, older than ${floor} for UE ${engine}. Update UE_${engine} in the Epic launcher and run again with --rebuild.`);
   }
   const notes = arg("--notes-file", null);
   const notesArgs = notes ? ["--notes-file", notes] : ["--notes", `UE-MCP Studio editor plugin ${version}.`];
@@ -159,6 +170,29 @@ function compileReason(prev) {
   if (changed) return `Source changed since ${prev.tag}: ${changed.split(/\r?\n/).join(", ")}`;
   const before = JSON.parse(git("show", `${prev.tag}:${PLUGIN_REL}/UE_MCP_Studio.uplugin`));
   if (beyondVersion(before) !== beyondVersion(descriptor)) return `UE_MCP_Studio.uplugin changed beyond Version and VersionName since ${prev.tag}`;
+  return null;
+}
+
+/** The BuildId in an UnrealEditor.modules file's text. */
+function parseBuildId(text) {
+  const id = JSON.parse(text).BuildId;
+  if (!id) throw new Error("UnrealEditor.modules has no BuildId");
+  return String(id);
+}
+
+/** The engine BuildId a packaged zip's binaries were built on. */
+function zipBuildId(file) {
+  return parseBuildId(execFileSync(tar, ["-x", "-O", "-f", file, "UE_MCP_Studio/Binaries/Win64/UnrealEditor.modules"], { encoding: "utf-8" }));
+}
+
+/** Why prev's zip for engine cannot be reused on the engine installed at engineRoot, or null when it can. */
+function staleBuild(prev, engine, engineRoot) {
+  const modules = path.join(engineRoot, "Engine", "Binaries", "Win64", "UnrealEditor.modules");
+  if (!fs.existsSync(modules)) throw new Error(`no UE ${engine} at ${engineRoot}: every release builds every engine`);
+  const installed = parseBuildId(fs.readFileSync(modules, "utf-8"));
+  const built = prev.manifest.files[engine].buildId;
+  if (!built) return `${prev.tag}'s plugin.json does not record the engine build of its UE ${engine} zip`;
+  if (String(built) !== installed) return `${prev.tag}'s UE ${engine} zip was built on engine BuildId ${built}, and UE_${engine} here is ${installed}`;
   return null;
 }
 
