@@ -27,6 +27,7 @@ public class UE_MCP_Studio : ModuleRules
 			"ApplicationCore",
 			"ContentBrowser",
 			"GraphEditor",
+			"Kismet",
 			"UMG",
 			"RenderCore",
 		});
