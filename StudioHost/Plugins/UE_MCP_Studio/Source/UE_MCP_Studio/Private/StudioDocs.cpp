@@ -81,7 +81,8 @@ void FStudioDocs::Register()
 	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(DocsTab, FOnSpawnTab::CreateStatic(&SpawnDocsTab))
 		.SetDisplayName(LOCTEXT("DocsTabTitle", "UE-MCP Docs"))
 		.SetTooltipText(LOCTEXT("DocsTabTooltip", "The ue-mcp documentation"))
-		.SetGroup(WorkspaceMenu::GetMenuStructure().GetToolsCategory())
+		// Kept out of the Tools list: Tools > UE-MCP > UE-MCP Docs opens it, beside every other ue-mcp tool.
+		.SetMenuType(ETabSpawnerMenuType::Hidden)
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Help"));
 }
 

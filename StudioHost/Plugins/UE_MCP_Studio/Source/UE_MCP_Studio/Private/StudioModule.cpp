@@ -116,14 +116,22 @@ private:
 			LOCTEXT("ToolbarTooltip", "Open UE-MCP Studio"),
 			FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Toolbar.Settings")));
 
+		// Every ue-mcp tool in one Tools section: Studio and its docs here, and the bridge's own (PIE Studio) in the
+		// same "UEMCP" section, so none of them sits in the general Tools list.
 		UToolMenu* Tools = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Tools");
-		FToolMenuSection& ToolsSection = Tools->FindOrAddSection("UEMCPStudio", LOCTEXT("ToolsSection", "UE-MCP"));
+		FToolMenuSection& ToolsSection = Tools->FindOrAddSection("UEMCP", LOCTEXT("ToolsSection", "UE-MCP"));
 		ToolsSection.AddMenuEntry(
 			"OpenUEMCPStudioWindow",
 			LOCTEXT("MenuLabel", "UE-MCP Studio"),
 			LOCTEXT("MenuTooltip", "Open UE-MCP Studio, in its editor tab or its own window"),
 			FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Toolbar.Settings"),
 			FUIAction(FExecuteAction::CreateStatic(&FStudioModule::OpenStudio)));
+		ToolsSection.AddMenuEntry(
+			"OpenUEMCPDocs",
+			LOCTEXT("DocsMenuLabel", "UE-MCP Docs"),
+			LOCTEXT("DocsMenuTooltip", "The ue-mcp documentation, in an editor tab"),
+			FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Help"),
+			FUIAction(FExecuteAction::CreateLambda([] { FStudioDocs::Open(FString()); })));
 	}
 };
 

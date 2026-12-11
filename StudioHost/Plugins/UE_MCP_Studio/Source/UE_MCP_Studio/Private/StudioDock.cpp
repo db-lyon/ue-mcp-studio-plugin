@@ -625,7 +625,8 @@ namespace StudioDockImpl
 		TabManager->RegisterTabSpawner(FStudioDock::TabId, FOnSpawnTab::CreateStatic(&SpawnTab))
 			.SetDisplayName(LOCTEXT("DockTabTitle", "UE-MCP Studio"))
 			.SetTooltipText(LOCTEXT("DockTabTooltip", "UE-MCP Studio in a tab of the editor"))
-			.SetGroup(WorkspaceMenu::GetMenuStructure().GetToolsCategory())
+			// Kept out of the Tools list: Tools > UE-MCP > UE-MCP Studio opens it, beside every other ue-mcp tool.
+			.SetMenuType(ETabSpawnerMenuType::Hidden)
 			.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Toolbar.Settings"));
 	}
 
