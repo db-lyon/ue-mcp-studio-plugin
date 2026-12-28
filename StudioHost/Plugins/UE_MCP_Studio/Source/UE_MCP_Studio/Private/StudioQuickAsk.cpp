@@ -1,6 +1,7 @@
 // Copyright 2026 ue-mcp. All Rights Reserved.
 
 #include "StudioQuickAsk.h"
+#include "StudioPie.h"
 
 #include "StudioDaemon.h"
 #include "StudioDock.h"
@@ -75,7 +76,7 @@ FStudioQuickAskCommands::FStudioQuickAskCommands()
 void FStudioQuickAskCommands::RegisterCommands()
 {
 	// Ctrl+Shift+Space is the viewport's Next view option; Ctrl+Alt+Space is unbound in UE 5.7 and 5.8.
-	UI_COMMAND(AskStudio, "Ask Studio", "Open a one-line prompt at the cursor that starts a new UE-MCP Studio session", EUserInterfaceActionType::Button, FInputChord(EModifierKey::Control | EModifierKey::Alt, EKeys::SpaceBar));
+	UI_COMMAND(AskStudio, "Ask Studio", "Pause PIE to annotate the viewport. Outside PIE, open a Studio prompt at the cursor.", EUserInterfaceActionType::Button, FInputChord(EModifierKey::Control | EModifierKey::Alt, EKeys::SpaceBar));
 }
 
 namespace StudioQuickAsk
@@ -977,13 +978,17 @@ namespace StudioQuickAsk
 
 		virtual bool HandleKeyDownEvent(FSlateApplication&, const FKeyEvent& Key) override
 		{
+			if (Key.GetKey() == EKeys::Escape && StudioPie::Cancel())
+			{
+				return true;
+			}
 			const TSharedPtr<FUICommandInfo>& Command = FStudioQuickAskCommands::Get().AskStudio;
 			const FInputChord Chord(Key.GetKey(), EModifierKey::FromBools(Key.IsControlDown(), Key.IsAltDown(), Key.IsShiftDown(), Key.IsCommandDown()));
 			if (!Command.IsValid() || !Command->HasActiveChord(Chord))
 			{
 				return false;
 			}
-			if (!Key.IsRepeat())
+			if (!Key.IsRepeat() && !StudioPie::Open())
 			{
 				OpenSoon(ViewportContext(FSlateApplication::Get(), FSlateApplication::Get().GetCursorPos(), false));
 			}
@@ -1133,6 +1138,7 @@ void FStudioQuickAsk::Startup()
 
 void FStudioQuickAsk::Shutdown()
 {
+	StudioPie::Shutdown();
 	using namespace StudioQuickAsk;
 	Close();
 	for (IConsoleObject* Command : ConsoleCommands)
